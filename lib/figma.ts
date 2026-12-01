@@ -4,7 +4,14 @@ import { decrypt, encrypt } from "./crypto";
 const API = "https://api.figma.com";
 export const FIGMA_SCOPES = ["current_user:read", "file_content:read", "file_metadata:read"];
 
-export function appUrl() { return (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, ""); }
+export function appUrl() {
+  // APP_URL wins; on Vercel fall back to the project's production domain, so OAuth redirects stay stable.
+  const explicit = process.env.APP_URL;
+  if (explicit) return explicit.replace(/\/$/, "");
+  const prod = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (prod) return "https://" + prod.replace(/\/$/, "");
+  return "http://localhost:3000";
+}
 export function redirectUri() { return appUrl() + "/api/auth/figma/callback"; }
 function basic() {
   const id = process.env.FIGMA_CLIENT_ID, secret = process.env.FIGMA_CLIENT_SECRET;

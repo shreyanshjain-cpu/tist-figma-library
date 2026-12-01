@@ -25,7 +25,7 @@ See `.env.example`. On Vercel:
 - `ALLOWED_EMAIL_DOMAIN`: `tistmedia.in`
 - `FIGMA_CLIENT_ID`, `FIGMA_CLIENT_SECRET`: from figma.com/developers/apps.
   Redirect URL: `https://<your-domain>/api/auth/figma/callback`
-- `APP_URL`: `https://<your-domain>` (no trailing slash)
+- `APP_URL`: optional on Vercel (defaults to the project's production domain); set it if you add a custom domain
 - `DATABASE_URL`: added automatically when you connect a Neon database (Storage tab)
 - `BLOB_READ_WRITE_TOKEN`: added automatically when you create a Blob store (Storage tab)
 - AI Gateway authenticates automatically on Vercel. For local dev, set `AI_GATEWAY_API_KEY`.
