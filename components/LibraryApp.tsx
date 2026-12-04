@@ -365,73 +365,109 @@ function Results({ q, results, searching, filters, setFilters, files, openFile }
   );
 }
 
+function friendlyError(e?: string) {
+  const t = String(e || "");
+  if (/credit card|ai-gateway|AI Gateway/i.test(t)) return "Summaries are paused until AI billing is set up in Vercel.";
+  if (/rate|429/i.test(t)) return "Figma is busy right now. Try again in a minute.";
+  if (/403|404|access/i.test(t)) return "This Figma account can't open the file.";
+  return "Couldn't finish reading this file.";
+}
+
 function FileView({ fileKey, focus, onBack, onTag, say, reload, figmaConnected }: { fileKey: string; focus: any; onBack: () => void; onTag: (t: string) => void; say: (t: string) => void; reload: () => void; figmaConnected: boolean }) {
   const [data, setData] = useState<any>(null);
   const [err, setErr] = useState("");
   const [open, setOpen] = useState<Set<string>>(new Set(focus?.page ? [focus.page] : []));
   const [editing, setEditing] = useState(false);
+  const [more, setMore] = useState(false);
   const [armed, setArmed] = useState(false);
   const load = useCallback(() => api("/api/files/" + fileKey).then(setData).catch(e => setErr(e.message)), [fileKey]);
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { if (data?.file && ["queued", "reading", "summarising"].includes(data.file.status)) { const t = setInterval(load, 6000); return () => clearInterval(t); } }, [data, load]);
+  useEffect(() => { if (data?.file && BUSY.has(data.file.status)) { const t = setInterval(load, 6000); return () => clearInterval(t); } }, [data, load]);
   useEffect(() => { if (focus?.frame && data) setTimeout(() => document.querySelector(`[data-fid="${CSS.escape(focus.frame)}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 300); }, [focus, data]);
   if (err) return <><button className="back" onClick={onBack}>← All files</button><div className="empty">{err}</div></>;
   if (!data) return <div className="empty"><div className="spin" style={{ margin: "0 auto 12px", width: 22, height: 22 }} />Loading…</div>;
   const f = data.file, pages: any[] = data.pages;
-  const busy = ["queued", "reading", "summarising"].includes(f.status);
+  const busy = BUSY.has(f.status);
+  const frames = pages.reduce((n, p) => n + arr(p.frames).length, 0) || f.frame_count || 0;
+  const reindex = async () => { setMore(false); try { await api(`/api/files/${f.key}/reindex`, { method: "POST" }); say("Re-indexing " + (f.title || f.name)); load(); reload(); } catch (e: any) { say(e.message); } };
+  const remove = async () => { if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 3500); return; } await api("/api/files/" + f.key, { method: "DELETE" }); say("Removed from library"); reload(); onBack(); };
+  const aside = f.start_here || arr(f.contents).length || arr(f.tags).length;
   return (
-    <>
+    <div className="fv">
       <button className="back" onClick={onBack}>← All files</button>
-      <section className="fhead">
-        <div className="cover">{f.cover_url ? <img src={f.cover_url} alt="" /> : <div className="ph"><b>{initials(f.brand || f.title || f.name)}</b></div>}</div>
-        <div>
-          <div className="meta">{[f.brand, f.category || "Uncategorised", f.campaign].filter(Boolean).join("  ·  ")}</div>
-          <h1 className="serif">{f.title || f.name || "Untitled file"}</h1>
-          {f.summary ? <div style={{ fontSize: 16, color: "var(--ink2)", maxWidth: 720 }}>{f.summary}</div> : null}
-          {f.status === "error" ? <div className="notice">Last read failed: {f.error}</div> : null}
-          {busy ? <div style={{ marginTop: 10 }}><span className="pill accent"><span className="spin" />{f.step || "Reading…"}</span></div> : null}
-          <div className="meta" style={{ marginTop: 12 }}>{f.page_count || 0} pages · {f.frame_count || 0} frames{f.added_by_name ? ` · Added by ${f.added_by_name}` : ""}{f.updated_at ? ` · Indexed ${timeAgo(f.updated_at)}` : ""}</div>
-          <div className="row">
+
+      <section className="fv-head">
+        <div className="fv-cover">{f.cover_url ? <img src={f.cover_url} alt="" /> : <div className="ph"><b>{initials(f.brand || f.title || f.name)}</b></div>}</div>
+        <div className="fv-info">
+          <div className="fv-eyebrow">{[f.brand, f.category || "Uncategorised"].filter(Boolean).join(" · ")}</div>
+          <h1>{f.title || f.name || "Untitled file"}</h1>
+          {f.summary ? <p className="fv-sum">{f.summary}</p> : null}
+          <div className="fv-meta">
+            <span><b>{f.page_count || pages.length}</b> pages</span>
+            <span><b>{frames}</b> frames</span>
+            <span>Updated {timeAgo(f.updated_at)}</span>
+          </div>
+          {busy ? <div className="fv-status"><span className="spin" />{f.step || "Reading…"}</div> : null}
+          {f.status === "error" ? (
+            <div className="fv-status err" title={f.error || ""}>
+              <i />{friendlyError(f.error)}
+              {figmaConnected ? <button onClick={reindex}>Try again</button> : null}
+            </div>
+          ) : null}
+          <div className="fv-actions">
             <a className="btn primary" href={nodeLink(f.kind, f.key)} target="_blank" rel="noopener">Open in Figma ↗</a>
-            <button className="btn" disabled={busy || !figmaConnected} title={figmaConnected ? "" : "Connect Figma to re-index"} onClick={async () => { try { await api(`/api/files/${f.key}/reindex`, { method: "POST" }); say("Re-indexing " + (f.title || f.name)); load(); reload(); } catch (e: any) { say(e.message); } }}>{busy ? "Indexing…" : "Re-index"}</button>
-            <button className="btn" onClick={() => setEditing(e => !e)}>Edit details</button>
-            <button className="btn danger" onClick={async () => { if (!armed) { setArmed(true); setTimeout(() => setArmed(false), 3500); return; } await api("/api/files/" + f.key, { method: "DELETE" }); say("Removed from library"); reload(); onBack(); }}>{armed ? "Tap again to remove" : "Remove"}</button>
+            <div className="menu">
+              <button className="btn icon" aria-label="More actions" onClick={() => setMore(m => !m)}>⋯</button>
+              {more ? (
+                <div className="menu-pop left" onMouseLeave={() => { setMore(false); setArmed(false); }}>
+                  <button disabled={busy || !figmaConnected} onClick={reindex}>{busy ? "Indexing…" : "Re-index"}</button>
+                  <button onClick={() => { setEditing(true); setMore(false); }}>Edit details</button>
+                  <button className="danger" onClick={remove}>{armed ? "Tap again to remove" : "Remove from library"}</button>
+                </div>
+              ) : null}
+            </div>
           </div>
         </div>
       </section>
-      <div className="cols">
-        <div>
-          {pages.length ? <div className="group" style={{ marginTop: 4 }}><h2 className="serif">Pages</h2><span>{pages.length} pages · tap to see frames</span></div> : <div className="empty">{busy ? "Pages will appear here once the file has been read." : "No pages with frames were found in this file."}</div>}
-          {pages.map((p, i) => {
-            const isOpen = open.has(p.page_id);
-            return (
-              <div key={p.page_id} className={"page" + (isOpen ? " open" : "")}>
-                <div className="ph" tabIndex={0} onClick={() => setOpen(s => { const n = new Set(s); n.has(p.page_id) ? n.delete(p.page_id) : n.add(p.page_id); return n; })}>
-                  <div className="num">{String(i + 1).padStart(2, "0")}</div>
-                  <div className="nm"><b>{p.name}{p.purpose ? <span className="pill" style={{ marginLeft: 8, verticalAlign: "middle" }}>{p.purpose}</span> : null}</b>{p.summary ? <span>{p.summary}</span> : null}</div>
-                  <span className="muted" style={{ fontSize: 13, whiteSpace: "nowrap" }}>{arr(p.frames).length} frames</span>
-                  <span className="chev" style={{ fontSize: 20, lineHeight: 1 }}>›</span>
-                </div>
-                {isOpen ? (
-                  <div className="pb" style={{ display: "block" }}>
-                    {arr(p.notes).length ? <div className="muted" style={{ fontSize: 13, marginBottom: 6 }}>Page notes: {arr(p.notes).slice(0, 6).join(" · ")}</div> : null}
-                    <a className="btn sm" href={nodeLink(f.kind, f.key, p.page_id)} target="_blank" rel="noopener">Open page in Figma ↗</a>
-                    <div className="frames">{arr(p.frames).map((fr: any) => <FrameCard key={fr.frame_id} file={f} fr={fr} hl={focus?.frame === fr.frame_id} onTag={onTag} say={say} />)}</div>
+
+      {editing ? <div className="fv-edit"><EditPanel f={f} onDone={() => { setEditing(false); load(); reload(); say("Saved"); }} onCancel={() => setEditing(false)} /></div> : null}
+
+      <div className={"fv-body" + (aside ? "" : " solo")}>
+        <section>
+          <h2 className="fv-h">Pages{pages.length ? <span>Frames</span> : null}</h2>
+          {!pages.length ? <div className="empty">{busy ? "Pages will appear here once the file has been read." : "No pages with frames were found in this file."}</div> : (
+            <div className="fv-pages">
+              {pages.map((p, i) => {
+                const isOpen = open.has(p.page_id);
+                return (
+                  <div key={p.page_id} className={"fv-page" + (isOpen ? " open" : "")}>
+                    <button className="fv-row" onClick={() => setOpen(s => { const n = new Set(s); n.has(p.page_id) ? n.delete(p.page_id) : n.add(p.page_id); return n; })}>
+                      <span className="n">{String(i + 1).padStart(2, "0")}</span>
+                      <span className="t"><b>{p.name}</b>{p.summary ? <small>{p.summary}</small> : null}</span>
+                      <span className="c">{arr(p.frames).length}</span>
+                      <span className="chev">›</span>
+                    </button>
+                    {isOpen ? (
+                      <div className="fv-pb">
+                        <a className="fv-link" href={nodeLink(f.kind, f.key, p.page_id)} target="_blank" rel="noopener">Open this page in Figma ↗</a>
+                        <div className="frames">{arr(p.frames).map((fr: any) => <FrameCard key={fr.frame_id} file={f} fr={fr} hl={focus?.frame === fr.frame_id} onTag={onTag} say={say} />)}</div>
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
-              </div>
-            );
-          })}
-        </div>
-        <div>
-          {editing ? <EditPanel f={f} onDone={() => { setEditing(false); load(); reload(); say("Saved"); }} onCancel={() => setEditing(false)} /> : null}
-          {f.start_here ? <div className="panel starthere"><h3>Start here</h3><div>{f.start_here}</div></div> : null}
-          {arr(f.contents).length ? <div className="panel"><h3>What&apos;s inside</h3><ul>{arr(f.contents).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div> : null}
-          {arr(f.tags).length ? <div className="panel"><h3>Keywords</h3><div className="tags">{arr(f.tags).map((t: string) => <button key={t} className="tag" onClick={() => onTag(t)}>{t}</button>)}</div></div> : null}
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        <aside className="fv-side">
+          {f.start_here ? <div className="fv-block"><h3>Start here</h3><p>{f.start_here}</p></div> : null}
+          {arr(f.contents).length ? <div className="fv-block"><h3>What&apos;s inside</h3><ul>{arr(f.contents).map((x: string, i: number) => <li key={i}>{x}</li>)}</ul></div> : null}
+          {arr(f.tags).length ? <div className="fv-block"><h3>Keywords</h3><div className="tags">{arr(f.tags).map((t: string) => <button key={t} className="tag" onClick={() => onTag(t)}>{t}</button>)}</div></div> : null}
           <Notes f={f} say={say} />
-        </div>
+        </aside>
       </div>
-    </>
+    </div>
   );
 }
 
@@ -473,14 +509,16 @@ function EditPanel({ f, onDone, onCancel }: { f: any; onDone: () => void; onCanc
 
 function Notes({ f, say }: { f: any; say: (t: string) => void }) {
   const [text, setText] = useState(f.notes || "");
-  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(f.notes || "");
+  const [state, setState] = useState(f.notes_at ? "Updated " + timeAgo(f.notes_at) : "");
+  const save = async () => {
+    if (text === saved) return;
+    setState("Saving…");
+    try { await api("/api/files/" + f.key, { method: "PATCH", body: JSON.stringify({ notes: text }) }); setSaved(text); setState("Saved"); } catch (e: any) { setState(""); say(e.message); }
+  };
   return (
-    <div className="panel"><h3>Team notes</h3>
-      <textarea className="notes" placeholder="Add team notes: who owns this, which version is final, what to use it for…" value={text} onChange={e => setText(e.target.value)} />
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
-        <span className="muted" style={{ fontSize: 12 }}>{f.notes_at ? "Updated " + timeAgo(f.notes_at) : ""}</span>
-        <button className="btn sm" disabled={saving || text === (f.notes || "")} onClick={async () => { setSaving(true); try { await api("/api/files/" + f.key, { method: "PATCH", body: JSON.stringify({ notes: text }) }); say("Note saved"); } catch (e: any) { say(e.message); } setSaving(false); }}>Save note</button>
-      </div>
+    <div className="fv-block"><h3>Team notes {state ? <span>{state}</span> : null}</h3>
+      <textarea className="fv-notes" placeholder="Who owns this, which version is final, what it's for…" value={text} onChange={e => setText(e.target.value)} onBlur={save} />
     </div>
   );
 }
