@@ -62,6 +62,7 @@ export default function LibraryApp({ user }: { user: User }) {
   const [searching, setSearching] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   const [showAsk, setShowAsk] = useState(false);
+  const [showTeam, setShowTeam] = useState(false);
   const [toast, setToast] = useState("");
   const [menu, setMenu] = useState(false);
   const toastT = useRef<any>(null);
@@ -128,6 +129,7 @@ export default function LibraryApp({ user }: { user: User }) {
                   {figmaConnected
                     ? <button onClick={async () => { await api("/api/auth/figma/disconnect", { method: "POST" }); setMe({ ...me, figma: { connected: false } }); setMenu(false); say("Figma disconnected"); }}>Disconnect Figma</button>
                     : <button onClick={() => (location.href = "/api/auth/figma/start")}>Connect Figma</button>}
+                  <button onClick={() => { setShowTeam(true); setMenu(false); }}>Team</button>
                   <button onClick={() => (location.href = "/api/auth/signout")}>Sign out</button>
                 </div>
               ) : null}
@@ -173,6 +175,7 @@ export default function LibraryApp({ user }: { user: User }) {
 
       {showAdd ? <AddModal onClose={() => setShowAdd(false)} files={files} figmaConnected={figmaConnected} onAdded={loadFiles} openFile={(k) => { setShowAdd(false); go(k); }} /> : null}
       {showAsk ? <AskModal onClose={() => setShowAsk(false)} /> : null}
+      {showTeam ? <TeamModal onClose={() => setShowTeam(false)} /> : null}
       <div className={"toast" + (toast ? " show" : "")}>{toast}</div>
     </div>
   );
@@ -513,6 +516,42 @@ function AddModal({ onClose, files, figmaConnected, onAdded, openFile }: { onClo
             <div className="s">{f.status === "error" ? f.error?.slice(0, 90) : f.status === "ready" ? "Saved to library" : f.step}</div>
             {f.status === "ready" ? <button className="btn sm" onClick={() => openFile(f.key)}>View</button> : null}
           </div>))}</div>
+      </div>
+    </div>
+  );
+}
+
+function ago(iso: string) {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 90) return "just now";
+  if (s < 3600) return Math.round(s / 60) + " min ago";
+  if (s < 86400) return Math.round(s / 3600) + " h ago";
+  return Math.round(s / 86400) + " d ago";
+}
+
+function TeamModal({ onClose }: { onClose: () => void }) {
+  const [people, setPeople] = useState<any[] | null>(null); const [err, setErr] = useState("");
+  useEffect(() => { api("/api/team").then(r => setPeople(r.people)).catch(e => setErr(e.message)); }, []);
+  return (
+    <div className="scrim show" onClick={e => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="modal" role="dialog" aria-modal="true">
+        <button className="x" onClick={onClose} aria-label="Close">×</button>
+        <h2 className="serif">Team</h2>
+        <p className="sub">{people ? `${people.length} ${people.length === 1 ? "person has" : "people have"} signed in.` : "Everyone who has signed in to the library."}</p>
+        {err ? <p className="sub">{err}</p> : !people ? <p className="sub">Loading…</p> : (
+          <div className="team-list">
+            {people.map(p => (
+              <div key={p.email} className="team-row">
+                {p.image ? <img src={p.image} alt="" /> : <span className="av">{initials(p.name || p.email)}</span>}
+                <div className="who"><b>{p.name || p.email}</b><span>{p.email}</span></div>
+                <div className="meta">
+                  <span className={"pill " + (p.figma_connected ? "ok" : "no")}>{p.figma_connected ? "Figma connected" : "Figma not connected"}</span>
+                  <span>Active {ago(p.last_seen_at)} · {p.files_added} {p.files_added === 1 ? "file" : "files"} added</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

@@ -45,6 +45,7 @@ const SCHEMA = [
   `create index if not exists jobs_status_idx on jobs(status)`,
   `create table if not exists thumbs(file_key text references files(key) on delete cascade, frame_id text, url text,
      primary key(file_key, frame_id))`,
+  `alter table users add column if not exists last_seen_at timestamptz`,
 ];
 let schemaReady: Promise<void> | null = null;
 export function ensureSchema() {

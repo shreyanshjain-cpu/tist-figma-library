@@ -249,3 +249,14 @@ mark{background:var(--sun-soft);color:inherit;border-radius:4px;padding:0 2px}
 .menu-pop .row{padding:8px 10px;font-size:13.5px;color:var(--ink2)}
 .menu-pop button{width:100%;text-align:left;border:0;background:none;padding:9px 10px;border-radius:9px;cursor:pointer;font-size:14px}
 .menu-pop button:hover{background:var(--soft)}
+
+.team-list{display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto}
+.team-row{display:flex;align-items:center;gap:12px;padding:12px;border:1px solid var(--line);border-radius:14px;background:#fff;box-shadow:var(--sh-1)}
+.team-row img,.team-row .av{width:36px;height:36px;border-radius:50%;flex:none;display:grid;place-items:center;background:var(--sun-soft);font-weight:600;font-size:13px}
+.team-row .who{display:flex;flex-direction:column;min-width:0;flex:1}
+.team-row .who span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis}
+.team-row .meta{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12px;color:var(--muted);text-align:right}
+.team-row .pill{padding:3px 8px;border-radius:999px;font-weight:500}
+.team-row .pill.ok{background:#E7F7EC;color:#1E7A3C}
+.team-row .pill.no{background:#F3F3F4;color:#6B6B70}
+@media (max-width:560px){.team-row{flex-wrap:wrap}.team-row .meta{align-items:flex-start;text-align:left;width:100%;padding-left:48px}}
