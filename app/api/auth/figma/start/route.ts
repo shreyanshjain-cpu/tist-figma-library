@@ -9,7 +9,7 @@ export async function GET() {
   const state = randomUrlSafe(24), verifier = randomUrlSafe(48);
   const url = new URL("https://www.figma.com/oauth");
   url.search = new URLSearchParams({
-    client_id: process.env.FIGMA_CLIENT_ID || "", redirect_uri: redirectUri(), scope: FIGMA_SCOPES.join(" "),
+    client_id: (process.env.FIGMA_CLIENT_ID || "").trim(), redirect_uri: redirectUri(), scope: FIGMA_SCOPES.join(" "),
     state, response_type: "code", code_challenge: sha256url(verifier), code_challenge_method: "S256",
   }).toString();
   const res = NextResponse.redirect(url.toString());

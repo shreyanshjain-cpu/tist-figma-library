@@ -13,9 +13,13 @@ export function appUrl() {
   return "http://localhost:3000";
 }
 export function redirectUri() { return appUrl() + "/api/auth/figma/callback"; }
-function basic() {
-  const id = process.env.FIGMA_CLIENT_ID, secret = process.env.FIGMA_CLIENT_SECRET;
+export function figmaClient() {
+  const id = (process.env.FIGMA_CLIENT_ID || "").trim(), secret = (process.env.FIGMA_CLIENT_SECRET || "").trim();
   if (!id || !secret) throw new Error("FIGMA_CLIENT_ID / FIGMA_CLIENT_SECRET are not set");
+  return { id, secret };
+}
+function basic() {
+  const { id, secret } = figmaClient();
   return "Basic " + Buffer.from(`${id}:${secret}`).toString("base64");
 }
 
@@ -23,7 +27,7 @@ export async function exchangeCode(code: string, verifier: string) {
   const res = await fetch(`${API}/v1/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: basic() },
-    body: new URLSearchParams({ redirect_uri: redirectUri(), code, grant_type: "authorization_code", code_verifier: verifier }),
+    body: new URLSearchParams({ client_id: figmaClient().id, client_secret: figmaClient().secret, redirect_uri: redirectUri(), code, grant_type: "authorization_code", code_verifier: verifier }),
   });
   if (!res.ok) throw new Error(`Figma token exchange failed (${res.status}): ${await res.text()}`);
   return res.json() as Promise<{ access_token: string; refresh_token: string; expires_in: string | number; user_id_string?: string }>;
@@ -33,7 +37,7 @@ async function refresh(userId: string, refreshToken: string) {
   const res = await fetch(`${API}/v1/oauth/refresh`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: basic() },
-    body: new URLSearchParams({ refresh_token: refreshToken }),
+    body: new URLSearchParams({ client_id: figmaClient().id, client_secret: figmaClient().secret, refresh_token: refreshToken }),
   });
   if (!res.ok) throw new FigmaAuthError("Your Figma connection expired. Reconnect Figma from the library.");
   const j = await res.json();
