@@ -27,7 +27,7 @@ export async function exchangeCode(code: string, verifier: string) {
   const res = await fetch(`${API}/v1/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: basic() },
-    body: new URLSearchParams({ client_id: figmaClient().id, client_secret: figmaClient().secret, redirect_uri: redirectUri(), code, grant_type: "authorization_code", code_verifier: verifier }),
+    body: new URLSearchParams({ redirect_uri: redirectUri(), code, grant_type: "authorization_code", code_verifier: verifier }),
   });
   if (!res.ok) throw new Error(`Figma token exchange failed (${res.status}): ${await res.text()}`);
   return res.json() as Promise<{ access_token: string; refresh_token: string; expires_in: string | number; user_id_string?: string }>;
@@ -37,7 +37,7 @@ async function refresh(userId: string, refreshToken: string) {
   const res = await fetch(`${API}/v1/oauth/refresh`, {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded", Authorization: basic() },
-    body: new URLSearchParams({ client_id: figmaClient().id, client_secret: figmaClient().secret, refresh_token: refreshToken }),
+    body: new URLSearchParams({ refresh_token: refreshToken }),
   });
   if (!res.ok) throw new FigmaAuthError("Your Figma connection expired. Reconnect Figma from the library.");
   const j = await res.json();
